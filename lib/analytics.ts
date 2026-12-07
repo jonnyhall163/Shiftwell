@@ -107,7 +107,14 @@ export function trackAndroidWaitlistJoined(where: AndroidWaitlistWhere) {
   track('android_waitlist_joined', { where })
 }
 
-/** Tapped the hero's "On iPhone?" link (goes to /iphone). */
+export type AppStoreWhere = 'hero' | 'landing_section' | 'iphone_page_top' | 'iphone_page_bottom' | 'dashboard'
+
+/** Tapped a "Download on the App Store" badge. */
+export function trackAppStoreClick(where: AppStoreWhere) {
+  track('app_store_click', { where })
+}
+
+/** Tapped the hero's "On iPhone?" link (no longer shown; kept for old reports). */
 export function trackIosWaitlistLinkClicked() {
   track('ios_waitlist_link_clicked')
 }

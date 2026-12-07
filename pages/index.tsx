@@ -1,12 +1,12 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import ShiftWellDemo from '../components/ShiftWellDemo'
 import { Plus_Jakarta_Sans } from 'next/font/google'
 import { captureReferralCodeFromUrl } from '../lib/referral'
-import IosWaitlistForm from '../components/IosWaitlistForm'
-import { trackCtaClick, trackIosWaitlistLinkClicked } from '../lib/analytics'
-import { isIPhoneUserAgent } from '../lib/device'
+import AppStoreBadge from '../components/AppStoreBadge'
+import { trackCtaClick } from '../lib/analytics'
+import { APP_STORE_ID } from '../lib/appStore'
 import { DEFAULT_TITLE, DEFAULT_DESCRIPTION, absoluteUrl } from '../lib/seo'
 
 const jakarta = Plus_Jakarta_Sans({
@@ -105,6 +105,8 @@ export default function Landing() {
         <title>ShiftWell: Built for Shift Workers</title>
         <meta name="description" content="ShiftWell is a wellness app built for shift workers. Sleep guidance, food timing and AI coaching that actually fits your rotation, not a 9-to-5." />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* Safari on iPhone shows the "Open in App Store" banner. */}
+        <meta name="apple-itunes-app" content={`app-id=${APP_STORE_ID}`} />
 
         {/* Share card. Image, type and site_name are inherited from
             _app.tsx; these are the page-specific bits. Matching keys mean
@@ -208,14 +210,15 @@ export default function Landing() {
             ShiftWell wraps <strong style={{ color: '#f3f4f6', fontWeight: 500 }}>sleep guidance, food timing, and daily AI coaching</strong> around your actual shift pattern, not some imaginary routine.
           </p>
 
-          <div className="fade-up-1" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-            <Link href="/register" className="cta-primary" onClick={() => trackCtaClick('hero')} style={{
-              display: 'inline-block', background: '#2dd4bf', color: '#090c14',
-              borderRadius: 12, padding: '16px 40px',
-              fontFamily: jakarta.style.fontFamily, fontWeight: 700, fontSize: 16, textDecoration: 'none',
-            }}>Start your free 7-day trial →</Link>
-            <p style={{ fontSize: 12, color: '#6b7280' }}>Card required · £0 today · cancel anytime before your trial ends.</p>
-            <IosHeroLink />
+          <div className="fade-up-1" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+            <AppStoreBadge where="hero" height={56} />
+            <p style={{ fontSize: 13, color: '#9ca3af' }}>Free to download for iPhone.</p>
+            <p style={{ fontSize: 13, color: '#6b7280', marginTop: 10 }}>
+              Prefer the web app?{' '}
+              <Link href="/register" onClick={() => trackCtaClick('hero')} style={{ color: '#2dd4bf', textDecoration: 'none' }}>Start a 7-day free trial</Link>
+              {' '}or{' '}
+              <Link href="/login" style={{ color: '#2dd4bf', textDecoration: 'none' }}>sign in</Link>
+            </p>
           </div>
 
           <HeroTestimonial testimonial={HERO_TESTIMONIAL} />
@@ -473,8 +476,8 @@ export default function Landing() {
             </p>
           </div>
 
-          {/* ── iPhone launch list ─────────────────────────────── */}
-          <IosWaitlistSection jakarta={jakarta.style.fontFamily} />
+          {/* ── iPhone app ────────────────────────────────────── */}
+          <IosAppSection jakarta={jakarta.style.fontFamily} />
 
           {/* ── FINAL CTA ─────────────────────────────────────── */}
           <div className="fade-up-5" style={{ textAlign: 'center', padding: '0 0 80px' }}>
@@ -516,36 +519,18 @@ export default function Landing() {
   )
 }
 
-// Low-key link under the hero CTA, for iPhone visitors only (same check as
-// the dashboard card). Goes to the dedicated /iphone launch page.
-function IosHeroLink() {
-  const [show, setShow] = useState(false)
-  useEffect(() => { setShow(isIPhoneUserAgent(navigator.userAgent)) }, [])
-  if (!show) return null
-
+function IosAppSection({ jakarta }: { jakarta: string }) {
   return (
-    <Link
-      href="/iphone"
-      onClick={() => trackIosWaitlistLinkClicked()}
-      style={{ fontSize: 13, color: '#9ca3af', textDecoration: 'underline', textUnderlineOffset: 3, textDecorationColor: 'rgba(156,163,175,0.4)', marginTop: 4 }}
-    >
-      On iPhone? Get told when the app launches.
-    </Link>
-  )
-}
-
-function IosWaitlistSection({ jakarta }: { jakarta: string }) {
-  return (
-    <div id="iphone-waitlist" className="fade-up-5" style={{
+    <div id="iphone-app" className="fade-up-5" style={{
       marginBottom: 64, background: '#111827', border: '1px solid rgba(255,255,255,0.08)',
       borderRadius: 20, padding: '24px 20px', textAlign: 'center', scrollMarginTop: 24,
     }}>
       <div style={{ fontSize: 22, marginBottom: 8 }}>📱</div>
       <h3 style={{ fontFamily: jakarta, fontWeight: 700, fontSize: 18, color: '#f3f4f6', margin: '0 0 6px' }}>
-        ShiftWell for iPhone is coming.
+        ShiftWell is on the iPhone.
       </h3>
-      <p style={{ fontSize: 14, color: '#9ca3af', margin: '0 0 18px' }}>Get told the day it launches.</p>
-      <IosWaitlistForm where="landing" inputId="iphone-waitlist-email" buttonLabel="Tell me" fontFamily={jakarta} />
+      <p style={{ fontSize: 14, color: '#9ca3af', margin: '0 0 12px' }}>Your rota, sleep, caffeine and meals in your pocket. Sign in with your ShiftWell account.</p>
+      <AppStoreBadge where="landing_section" height={48} />
     </div>
   )
 }

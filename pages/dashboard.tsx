@@ -6,11 +6,12 @@ import type { User } from '@supabase/supabase-js'
 import type { PatternData, TodayShift } from '../lib/shiftEngine'
 import { ROUTINES, CATEGORY_META, getRecommendedRoutine } from '../lib/routines'
 import { getFoodPlan, getNextMeal } from '../lib/foodEngine'
-import { trackTrialStarted, trackFirstBriefingSeen, trackFirstLog, trackCompanionMessageSent, trackIosWaitlistJoined } from '../lib/analytics'
+import { trackTrialStarted, trackFirstBriefingSeen, trackFirstLog, trackCompanionMessageSent } from '../lib/analytics'
 import { clientTimePayload } from '../lib/clientTime'
 import { hasCompAccess, subscriptionLabel } from '../lib/access'
 import { isWelcomePending, dismissWelcome } from '../lib/welcome'
 import { isIPhoneUserAgent } from '../lib/device'
+import AppStoreBadge from '../components/AppStoreBadge'
 
 const tabs = [
   { id: 'today',     label: 'Today',     icon: '☀️' },
@@ -291,53 +292,19 @@ export default function Dashboard() {
 }
 
 // ── TODAY ────────────────────────────────────────────────
-// iPhone launch list: a small card for logged-in iPhone users. One tap adds
-// their account email (the server reads it from the session). Hidden for
-// good once they join or dismiss it, per device.
-function IosWaitlistCard({ user }: { user: User }) {
+// The iPhone app is on the App Store: a small card for logged-in iPhone
+// users, with the official badge. Hidden for good once dismissed, per device.
+function IosAppCard({ user }: { user: User }) {
   const [visible, setVisible] = useState(false)
-  const [status, setStatus] = useState<'idle' | 'sending' | 'done'>('idle')
-  const [error, setError] = useState<string | null>(null)
-  const storageKey = `sw_ios_waitlist_hidden_${user.id}`
+  const storageKey = `sw_ios_app_card_hidden_${user.id}`
 
   useEffect(() => {
     try {
-      const isIPhone = isIPhoneUserAgent(navigator.userAgent)
-      setVisible(isIPhone && localStorage.getItem(storageKey) !== '1')
+      setVisible(isIPhoneUserAgent(navigator.userAgent) && localStorage.getItem(storageKey) !== '1')
     } catch {
       setVisible(false)
     }
   }, [storageKey])
-
-  const hideForGood = () => {
-    try { localStorage.setItem(storageKey, '1') } catch {}
-  }
-
-  const join = async () => {
-    if (status !== 'idle') return
-    setStatus('sending')
-    setError(null)
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const res = await fetch('/api/waitlist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ entry_point: 'dashboard' }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setError(data.error || 'Something went wrong. Please try again.')
-        setStatus('idle')
-        return
-      }
-      trackIosWaitlistJoined('dashboard')
-      hideForGood()
-      setStatus('done')
-    } catch {
-      setError('Something went wrong. Please try again.')
-      setStatus('idle')
-    }
-  }
 
   if (!visible) return null
 
@@ -346,30 +313,14 @@ function IosWaitlistCard({ user }: { user: User }) {
       <div className="flex items-start gap-3">
         <span className="text-xl leading-none mt-0.5">📱</span>
         <div className="flex-1 min-w-0">
-          {status === 'done' ? (
-            <p role="status" className="text-sm text-teal-400 font-medium">
-              Done. We'll email {user.email || 'you'} the day it launches.
-            </p>
-          ) : (
-            <>
-              <p className="text-sm text-white font-medium">The iPhone app is nearly here. Want a heads-up?</p>
-              <button
-                onClick={join}
-                disabled={status === 'sending'}
-                className="mt-3 bg-teal-500 hover:bg-teal-400 text-gray-950 text-sm font-semibold px-4 py-2 rounded-lg transition disabled:opacity-50"
-              >
-                {status === 'sending' ? 'Adding…' : 'Yes, tell me'}
-              </button>
-            </>
-          )}
-          {error && <p role="alert" className="text-xs text-red-400 mt-2">{error}</p>}
-          <p className="text-[11px] text-gray-500 mt-3">
-            We'll only email you about the iPhone launch.{' '}
-            <a href="/privacy#iphone-launch-list" className="text-gray-400 underline">Privacy</a>
-          </p>
+          <p className="text-sm text-white font-medium">ShiftWell is on the App Store.</p>
+          <p className="text-xs text-gray-400 mt-1">Sign in with this account and everything carries over.</p>
+          <div className="mt-2">
+            <AppStoreBadge where="dashboard" height={40} />
+          </div>
         </div>
         <button
-          onClick={() => { hideForGood(); setVisible(false) }}
+          onClick={() => { try { localStorage.setItem(storageKey, '1') } catch {} ; setVisible(false) }}
           aria-label="Dismiss iPhone app card"
           className="text-gray-500 hover:text-gray-300 text-lg leading-none px-1"
         >
@@ -625,7 +576,7 @@ function TodayView({ user, profile, onNavigate }: { user: User, profile: any, on
         onClick={() => onNavigate('sleep')}
       />
 
-      <IosWaitlistCard user={user} />
+      <IosAppCard user={user} />
 
       {/* Compact stats row */}
       <div className="grid grid-cols-2 gap-3">

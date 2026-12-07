@@ -85,7 +85,7 @@ export default function Privacy() {
       <H3>Community (website only for now)</H3>
       <p>
         If you post in Community, we store your post with your first name, the role and shift type you give, and any hearts or reports.
-        Other ShiftWell users can see your post, your first name, role and shift type. Community is not in the iPhone app at launch.
+        Other ShiftWell users can see your post, your first name, role and shift type. Community isn&apos;t in the iPhone app.
       </p>
 
       <H3>Referrals</H3>
@@ -184,8 +184,8 @@ export default function Privacy() {
       <p>The Companion is not a therapist or a crisis service. If you are in crisis, call Samaritans on 116 123 (UK) or 988 (US and Canada), or 999 or 911 in an emergency.</p>
 
       <H2 id="iphone-launch-list">Launch lists</H2>
-      <p>If you join our iPhone launch list, we store your email address and the time you joined, only to tell you when the iPhone app launches.</p>
-      <p>Founding member offer: the first 100 people to join the iPhone list get 2 months free when the iPhone app launches. We use the time you joined to tell who the first 100 are. If you&apos;re one of them, your offer comes in the launch email.</p>
+      <p>The iPhone app launched on 7 December 2026, and the iPhone launch list is now closed. If you joined it, we store your email address and the time you joined, which we used to tell you when the app launched.</p>
+      <p>Founding member offer: the first 100 people who joined the iPhone list get 2 months free. We use the time you joined to tell who the first 100 are. If you&apos;re one of them, your offer comes in the launch email.</p>
       <p>If you join our Android app list, we store your email address only to tell you when the Android app launches.</p>
       <p>You can ask to be removed from either list at any time by emailing <Mail /> or through our <A href="/contact">contact page</A>.</p>
 

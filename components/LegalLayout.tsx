@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 // rest of the site. The iPhone app links to both pages (Settings, Help and
 // privacy), so they're written to work on a phone first.
 
-export const LEGAL_UPDATED = '11 November 2026'
+export const LEGAL_UPDATED = '7 December 2026'
 
 export const COMPANY = {
   name: 'Growvia Digital Ltd',

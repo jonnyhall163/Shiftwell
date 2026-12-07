@@ -1,24 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
 import Image, { type StaticImageData } from 'next/image'
-import IosWaitlistForm from '../components/IosWaitlistForm'
+import AppStoreBadge from '../components/AppStoreBadge'
 import AndroidCard from '../components/AndroidCard'
 import LaunchPageLayout, { launchPageFont } from '../components/LaunchPageLayout'
-import { SITE_NAME, absoluteUrl } from '../lib/seo'
+import { SITE_NAME, OG_IMAGE, OG_IMAGE_WIDTH, OG_IMAGE_HEIGHT, OG_IMAGE_ALT, absoluteUrl } from '../lib/seo'
+import { APP_STORE_ID } from '../lib/appStore'
 import todayImg from '../public/iphone/today.png'
 import sleepImg from '../public/iphone/sleep.png'
 import foodImg from '../public/iphone/food.png'
 
-// iPhone launch-list page. One job: get an email onto the list. So no trial
-// buttons and no nav, and the form sits both high up and at the bottom.
-// Signups go through /api/waitlist like the landing page's form.
+// The iPhone app's page: what it does, and the App Store badge, high up and
+// again at the bottom. No trial buttons and no nav. Android visitors also see
+// the Android card (web app now, Android list for later).
 
 const PAGE_TITLE = 'ShiftWell for iPhone'
-const PAGE_DESCRIPTION = 'The app that knows your rota. Join the launch list and get 2 months free.'
-const OFFER = 'Join the list now and get 2 months free when it launches. First 100 only.'
-// Share card (Facebook, X, WhatsApp). The page itself shows today.png.
-const SHARE_IMAGE = absoluteUrl('/iphone/share.png')
-const SHARE_ALT = 'ShiftWell for iPhone is almost here. The app that knows your rota, shown on the Today screen. Join the list, 2 months free.'
+const PAGE_DESCRIPTION = 'The app that knows your rota. Free to download on the App Store.'
 
 type Slide = { name: string; img: StaticImageData; alt: string }
 
@@ -35,7 +32,6 @@ const POINTS = [
 ]
 
 export default function IphonePage() {
-  const [joined, setJoined] = useState(false)
   const font = launchPageFont
 
   return (
@@ -43,22 +39,25 @@ export default function IphonePage() {
       <Head>
         <title>{PAGE_TITLE}</title>
         <meta name="description" content={PAGE_DESCRIPTION} />
+        <meta name="apple-itunes-app" content={`app-id=${APP_STORE_ID}`} />
         <link rel="canonical" href={absoluteUrl('/iphone')} />
 
-        {/* Same keys as the defaults in _app.tsx, so these replace them. */}
+        {/* Same keys as the defaults in _app.tsx, so these replace them. The
+            share image is the site default for now: /iphone/share.png still
+            says "almost here" and "Join the list". */}
         <meta property="og:site_name" content={SITE_NAME} key="og:site_name" />
         <meta property="og:url" content={absoluteUrl('/iphone')} key="og:url" />
         <meta property="og:title" content={PAGE_TITLE} key="og:title" />
         <meta property="og:description" content={PAGE_DESCRIPTION} key="og:description" />
-        <meta property="og:image" content={SHARE_IMAGE} key="og:image" />
-        <meta property="og:image:width" content="1200" key="og:image:width" />
-        <meta property="og:image:height" content="630" key="og:image:height" />
-        <meta property="og:image:alt" content={SHARE_ALT} key="og:image:alt" />
+        <meta property="og:image" content={OG_IMAGE} key="og:image" />
+        <meta property="og:image:width" content={OG_IMAGE_WIDTH} key="og:image:width" />
+        <meta property="og:image:height" content={OG_IMAGE_HEIGHT} key="og:image:height" />
+        <meta property="og:image:alt" content={OG_IMAGE_ALT} key="og:image:alt" />
         <meta name="twitter:card" content="summary_large_image" key="twitter:card" />
         <meta name="twitter:title" content={PAGE_TITLE} key="twitter:title" />
         <meta name="twitter:description" content={PAGE_DESCRIPTION} key="twitter:description" />
-        <meta name="twitter:image" content={SHARE_IMAGE} key="twitter:image" />
-        <meta name="twitter:image:alt" content={SHARE_ALT} key="twitter:image:alt" />
+        <meta name="twitter:image" content={OG_IMAGE} key="twitter:image" />
+        <meta name="twitter:image:alt" content={OG_IMAGE_ALT} key="twitter:image:alt" />
         <style>{`
           .shots { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
           .shots::-webkit-scrollbar { display: none; }
@@ -67,14 +66,14 @@ export default function IphonePage() {
 
       <section style={{ textAlign: 'center', padding: '40px 0 8px' }}>
         <h1 style={{ fontWeight: 800, fontSize: 'clamp(30px, 8.5vw, 46px)', lineHeight: 1.1, letterSpacing: '-1px', marginBottom: 16 }}>
-          ShiftWell for iPhone is almost here.
+          ShiftWell for iPhone is here.
         </h1>
         <p style={{ fontSize: 17, color: '#cbd5e1', lineHeight: 1.6, maxWidth: 460, margin: '0 auto 24px' }}>
           The app that knows your rota. Sleep, caffeine and meals planned around your earlies, lates and nights.
         </p>
         <AndroidCard fontFamily={font} where="iphone_page" />
-        <OfferBadge />
-        <IosWaitlistForm where="iphone_page" inputId="iphone-email-top" buttonLabel="Join the list" fontFamily={font} joined={joined} onJoined={() => setJoined(true)} />
+        <AppStoreBadge where="iphone_page_top" height={56} />
+        <p style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>Free to download. Already use ShiftWell on the web? Sign in with the same account.</p>
       </section>
 
       <Screens />
@@ -95,25 +94,11 @@ export default function IphonePage() {
         textAlign: 'center', background: 'linear-gradient(135deg, rgba(45,212,191,0.08), rgba(45,212,191,0.03))',
         border: '1px solid rgba(45,212,191,0.25)', borderRadius: 20, padding: '28px 20px', marginBottom: 48,
       }}>
-        <h2 style={{ fontWeight: 800, fontSize: 22, letterSpacing: '-0.5px', marginBottom: 8 }}>Be first when it lands.</h2>
-        <p style={{ fontSize: 15, color: '#cbd5e1', lineHeight: 1.6, margin: '0 auto 18px', maxWidth: 400 }}>{OFFER}</p>
-        <IosWaitlistForm where="iphone_page" inputId="iphone-email-bottom" buttonLabel="Join the list" fontFamily={font} joined={joined} onJoined={() => setJoined(true)} />
+        <h2 style={{ fontWeight: 800, fontSize: 22, letterSpacing: '-0.5px', marginBottom: 8 }}>Get it on your iPhone.</h2>
+        <p style={{ fontSize: 15, color: '#cbd5e1', lineHeight: 1.6, margin: '0 auto 12px', maxWidth: 400 }}>Set up your rota in a few taps, or snap a photo of it.</p>
+        <AppStoreBadge where="iphone_page_bottom" height={48} />
       </section>
     </LaunchPageLayout>
-  )
-}
-
-function OfferBadge() {
-  return (
-    <div style={{
-      display: 'inline-block', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(245,158,11,0.3)',
-      borderRadius: 14, padding: '10px 14px', margin: '0 auto 18px', maxWidth: 420,
-    }}>
-      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.5, textTransform: 'uppercase', color: '#fbbf24', marginBottom: 4 }}>
-        Founding member offer
-      </div>
-      <div style={{ fontSize: 14, color: '#fde68a', lineHeight: 1.5 }}>{OFFER}</div>
-    </div>
   )
 }
 
