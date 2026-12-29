@@ -9,13 +9,23 @@ export type AppStorePlan = 'live' | 'none' | 'unknown'
 
 export type SubscriptionRow = { active?: boolean | null; expires_at?: string | null }
 
+// Apple's renewal can reach us late. For this long after expires_at we still
+// won't start a web checkout, so nobody pays twice. Access is not extended.
+export const CHECKOUT_GRACE_MS = 3 * 86_400_000
+
 // A cancelled plan stays active until it expires, so it counts until then.
-export function isLivePlan(row: SubscriptionRow | null | undefined, now = Date.now()): boolean {
-  return row?.active === true && !!row.expires_at && Date.parse(row.expires_at) > now
+export function isLivePlan(row: SubscriptionRow | null | undefined, now = Date.now(), graceMs = 0): boolean {
+  return row?.active === true && !!row.expires_at && Date.parse(row.expires_at) + graceMs > now
 }
 
 /** Pass only a user id that has already been authenticated. */
 export async function checkAppStorePlan(userId: string): Promise<AppStorePlan> {
+  return (await readAppStorePlan(userId)).appStore
+}
+
+/** `checkoutBlocked` also covers the grace days after a plan's expiry. */
+export async function readAppStorePlan(userId: string): Promise<{ appStore: AppStorePlan; checkoutBlocked: boolean }> {
+  const unknown = { appStore: 'unknown' as const, checkoutBlocked: true }
   try {
     const admin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -29,11 +39,12 @@ export async function checkAppStorePlan(userId: string): Promise<AppStorePlan> {
       .maybeSingle()
     if (error) {
       console.error('App Store plan check failed:', error.code || error.message)
-      return 'unknown'
+      return unknown
     }
-    return isLivePlan(data) ? 'live' : 'none'
+    const now = Date.now()
+    return { appStore: isLivePlan(data, now) ? 'live' : 'none', checkoutBlocked: isLivePlan(data, now, CHECKOUT_GRACE_MS) }
   } catch (err) {
     console.error('App Store plan check failed:', (err as Error)?.message)
-    return 'unknown'
+    return unknown
   }
 }

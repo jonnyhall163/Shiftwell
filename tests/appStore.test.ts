@@ -32,10 +32,13 @@ const CASES = [
   { name: 'live App Store plan', web: noWeb, row: apple(true, 30 * day), live: true, access: true },
   { name: 'cancelled but not expired', web: noWeb, row: { ...apple(true, 5 * day), will_renew: false }, live: true, access: true },
   { name: 'expired', web: noWeb, row: apple(false, -day), live: false, access: false },
+  // Renewal may be late: no access, but no checkout either.
+  { name: 'just expired, within grace', web: noWeb, row: apple(true, -2 * day), live: false, access: false, blocked: true },
+  { name: 'past the grace days', web: noWeb, row: apple(true, -4 * day), live: false, access: false },
   { name: 'Stripe only', web: webSub, row: null, live: false, access: true },
   { name: 'both', web: webSub, row: apple(true, 30 * day), live: true, access: true },
   { name: 'neither', web: noWeb, row: null, live: false, access: false },
-]
+].map(c => ({ ...c, blocked: c.blocked ?? c.live }))
 
 let world: { profile: any; row: any; broken: boolean; writes: string[] }
 globalThis.fetch = (async (input: any, init: any = {}) => {
@@ -88,13 +91,13 @@ const AI = () => Promise.all([
 for (const c of CASES) {
   test(`${c.name}: access check`, async () => {
     setup(c)
-    assert.deepEqual(await call('access', 'GET'), { status: 200, body: { appStore: c.live ? 'live' : 'none' } })
+    assert.deepEqual(await call('access', 'GET'), { status: 200, body: { appStore: c.live ? 'live' : 'none', checkoutBlocked: c.blocked } })
   })
 
-  test(`${c.name}: checkout endpoint ${c.live ? 'refuses' : 'starts'}`, async () => {
+  test(`${c.name}: checkout endpoint ${c.blocked ? 'refuses' : 'starts'}`, async () => {
     setup(c)
     const out = await call('stripe/checkout', 'POST', { priceId: 'price_1' })
-    if (c.live) {
+    if (c.blocked) {
       assert.equal(out.status, 409)
       assert.match(out.body.error, /through Apple/)
       assert.deepEqual(stripeCalls, [], 'no Stripe customer or session')
@@ -161,4 +164,20 @@ test('expiry decides, not only the active flag', async () => {
   assert.equal(isLivePlan(apple(false, day)), false)
   assert.equal(isLivePlan({ active: true, expires_at: null }), false)
   assert.equal(isLivePlan(apple(true, day)), true)
+})
+
+test('AI: "trialing" only counts while trial_ends_at is in the future', async () => {
+  const trial = (ends: number | null) => ({ ...noWeb, subscription_status: 'trialing', trial_ends_at: ends === null ? null : iso(ends) })
+  const rows = [
+    { name: 'trial running', web: trial(day), row: null, status: 200 },
+    { name: 'trial ended, Stripe customer only', web: { ...trial(-day), stripe_customer_id: 'cus_1' }, row: null, status: 403 },
+    { name: 'no trial end saved', web: trial(null), row: null, status: 403 },
+    { name: 'trial ended, live App Store plan', web: trial(-day), row: apple(true, day), status: 200 },
+    { name: 'live Stripe plan', web: { ...webSub, trial_ends_at: iso(-60 * day) }, row: null, status: 200 },
+    { name: 'canceled, live Stripe trial date', web: { ...noWeb, trial_ends_at: iso(day) }, row: null, status: 403 },
+  ]
+  for (const c of rows) {
+    setup(c)
+    for (const out of await AI()) assert.equal(out.status, c.status, c.name)
+  }
 })

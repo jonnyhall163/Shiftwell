@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { TRIAL_DAYS, newSignupTrialEnd } from '../../../lib/trial'
-import { checkAppStorePlan } from '../../../lib/appStoreAccess'
+import { readAppStorePlan } from '../../../lib/appStoreAccess'
 import { APPLE_BILLING_MESSAGE, TRY_AGAIN_MESSAGE } from '../../../lib/billing'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
@@ -35,9 +35,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   // Someone already paying through Apple must never be able to pay twice, so
   // this is refused here and not only on the page. If we can't tell, no checkout.
-  const appStore = await checkAppStorePlan(user.id)
-  if (appStore === 'live') return res.status(409).json({ error: APPLE_BILLING_MESSAGE, appStore })
+  // For a few days after an Apple plan expires too, in case its renewal is late.
+  const { appStore, checkoutBlocked } = await readAppStorePlan(user.id)
   if (appStore === 'unknown') return res.status(503).json({ error: TRY_AGAIN_MESSAGE, appStore })
+  if (checkoutBlocked) return res.status(409).json({ error: APPLE_BILLING_MESSAGE, appStore, checkoutBlocked })
 
   const { data: profile } = await supabaseAuth
     .from('shiftwell_profiles')

@@ -102,7 +102,7 @@ export default function Privacy() {
 
       <H3>iPhone app counts</H3>
       <p>
-        We count how the ShiftWell iPhone app is used, such as which screens are opened and whether set-up is finished, so we can improve it. These counts are not stored with your name,
+        From version 1.0.1, we count how the ShiftWell iPhone app is used, such as which screens are opened and whether set-up is finished, so we can improve it. These counts are not stored with your name,
         email or account, and never include your notes, chat messages, sleep times or health readings. They are never sold or used for advertising. You can turn them off in Settings.
       </p>
 
@@ -228,6 +228,7 @@ export default function Privacy() {
           <tr><td>Sending your details to the AI on the website</td><td>Contract: the briefing and Companion are part of the website service you sign up for.</td></tr>
           <tr><td>Rota photos</td><td>Consent, given each time you choose &quot;Use a photo&quot;.</td></tr>
           <tr><td>Launch lists</td><td>Consent, given when you join. You can withdraw it at any time.</td></tr>
+          <tr><td>iPhone app usage counts (from version 1.0.1)</td><td>Our legitimate interest in improving the app.</td></tr>
           <tr><td>Website statistics (Google Analytics)</td><td>Consent, given by tapping Accept on the cookie banner. You can change it at any time with Cookie settings.</td></tr>
           <tr><td>Keeping ShiftWell secure and preventing misuse</td><td>Legitimate interests: running a safe, working service. You can object at any time.</td></tr>
           <tr><td>Payment and tax records</td><td>Legal obligation.</td></tr>
@@ -243,6 +244,7 @@ export default function Privacy() {
         <li><strong>Launch lists:</strong> until you unsubscribe or ask us to delete your email.</li>
         <li><strong>Referral records:</strong> we keep a record that a referral reward was given, with your account ID removed, after you delete your account.</li>
         <li><strong>Payment records:</strong> Stripe and Apple keep payment records for as long as the law requires (in the UK, usually 6 years).</li>
+        <li><strong>iPhone app counts:</strong> the totals aren&apos;t linked to anyone, so we can&apos;t pick out or delete one person&apos;s.</li>
         <li><strong>Website analytics:</strong> kept in Google Analytics for no more than 14 months.</li>
       </ul>
 
