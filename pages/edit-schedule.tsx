@@ -7,6 +7,7 @@ import {
   formFromProfile, saveProfileForm, removeShiftType, generateDates, PRESET_SHIFTS,
   type ProfileForm, type EditorShift, type VariableDay,
 } from '../lib/profileSave'
+import { shortLabels } from '../lib/shiftLabels'
 
 const SHIFT_COLOURS = ['bg-teal-400','bg-amber-400','bg-indigo-400','bg-gray-400','bg-pink-400','bg-green-400']
 const SHIFT_BG_COLOURS = [
@@ -121,6 +122,8 @@ export default function EditSchedule() {
     updated[index] = { ...updated[index], [field]: value }
     setShifts(updated)
   }
+
+  const gridLabels = shortLabels(shifts)
 
   const addShift = () => {
     setShifts([...shifts, { label: 'New', startTime: '08:00', endTime: '16:00', isOff: false }])
@@ -335,7 +338,7 @@ export default function EditSchedule() {
                         className={`aspect-square rounded-lg flex flex-col items-center justify-center transition-colors border ${SHIFT_BG_COLOURS[shiftIndex % SHIFT_BG_COLOURS.length]}`}
                       >
                         <span className="text-gray-500 text-[9px]">{day + 1}</span>
-                        <span className="text-white text-[10px] leading-tight font-medium">{shift?.label?.slice(0, 3)}</span>
+                        <span className="text-white text-[10px] leading-tight font-medium">{gridLabels[shiftIndex]}</span>
                       </button>
                     )
                   })}

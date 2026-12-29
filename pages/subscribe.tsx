@@ -116,7 +116,7 @@ export default function Subscribe() {
             {
               id: 'annual' as Plan,
               name: 'Annual',
-              tagline: '2 months free',
+              tagline: 'Save £36 a year',
               price: '£59.99',
               per: 'per year',
               note: '= £5.00/mo',

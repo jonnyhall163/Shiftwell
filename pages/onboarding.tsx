@@ -11,6 +11,7 @@ import {
   formFromProfile, saveProfileForm, removeShiftType, generateDates, PRESET_SHIFTS,
   type ProfileForm, type EditorShift, type VariableDay,
 } from '../lib/profileSave'
+import { shortLabels } from '../lib/shiftLabels'
 
 // preset -> position -> review -> life is the quick path. "Mine's
 // different" leads to 'type' and the original hand-built editors.
@@ -153,6 +154,8 @@ export default function Onboarding() {
     updated[index] = { ...updated[index], [field]: value }
     setShifts(updated)
   }
+
+  const gridLabels = shortLabels(shifts)
 
   const addShift = () => {
     setShifts([...shifts, { label: 'New', startTime: '08:00', endTime: '16:00', isOff: false }])
@@ -370,7 +373,7 @@ export default function Onboarding() {
               className={`aspect-square rounded-lg flex flex-col items-center justify-center transition-colors border ${SHIFT_BG_COLOURS[shiftIndex % SHIFT_BG_COLOURS.length]} ${showToday && day === todayIndex ? 'ring-2 ring-teal-400' : ''}`}
             >
               <span className={`text-[9px] ${showToday && day === todayIndex ? 'text-teal-300 font-semibold' : 'text-gray-500'}`}>{showToday && day === todayIndex ? 'Today' : day + 1}</span>
-              <span className="text-white text-[10px] leading-tight font-medium">{shift?.label?.slice(0, 3)}</span>
+              <span className="text-white text-[10px] leading-tight font-medium">{gridLabels[shiftIndex]}</span>
             </button>
           )
         })}
