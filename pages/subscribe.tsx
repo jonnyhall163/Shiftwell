@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { useRouter } from 'next/router'
+import { APPLE_BILLING_MESSAGE, TRY_AGAIN_MESSAGE } from '../lib/billing'
+import { fetchAppStorePlan } from '../lib/fetchAppStorePlan'
 import Head from 'next/head'
 import { trackBeginCheckout } from '../lib/analytics'
 import { capturePlanFromUrl, getStoredPlan, clearStoredPlan } from '../lib/planPreference'
@@ -11,6 +13,15 @@ export default function Subscribe() {
   const [preferredPlan, setPreferredPlan] = useState<Plan>('annual')
   const router = useRouter()
   const { expired } = router.query
+  // No checkout buttons until we know they aren't already paying through Apple.
+  const [appStore, setAppStore] = useState<'checking' | 'live' | 'none' | 'unknown'>('checking')
+
+  const checkPlan = async () => {
+    setAppStore('checking')
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) { router.push('/login'); return }
+    setAppStore(await fetchAppStorePlan(session.access_token))
+  }
 
   useEffect(() => {
     // Which pricing card they clicked on the landing page. Capture first so
@@ -19,6 +30,7 @@ export default function Subscribe() {
     capturePlanFromUrl()
     const stored = getStoredPlan()
     if (stored) setPreferredPlan(stored)
+    checkPlan()
   }, [])
 
   const handleSubscribe = async (priceId: string, plan: string) => {
@@ -45,6 +57,9 @@ export default function Subscribe() {
       // re-order this page on some future visit.
       clearStoredPlan()
       window.location.href = data.url
+    } else if (data.appStore === 'live' || data.appStore === 'unknown') {
+      setAppStore(data.appStore)
+      setLoading(null)
     } else {
       alert('Something went wrong. Please try again.')
       setLoading(null)
@@ -56,6 +71,23 @@ export default function Subscribe() {
       <Head>
         <title>ShiftWell Pro</title>
       </Head>
+      {appStore !== 'none' ? (
+        <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center gap-4 px-6 text-center">
+          <p className="text-gray-300 text-sm leading-relaxed max-w-sm">
+            {appStore === 'checking' ? 'Loading...' : appStore === 'live' ? APPLE_BILLING_MESSAGE : TRY_AGAIN_MESSAGE}
+          </p>
+          {appStore === 'live' && (
+            <button onClick={() => router.push('/dashboard')} className="bg-teal-500 text-gray-950 font-semibold px-5 py-2.5 rounded-xl text-sm">
+              Go to my dashboard
+            </button>
+          )}
+          {appStore === 'unknown' && (
+            <button onClick={checkPlan} className="bg-teal-500 text-gray-950 font-semibold px-5 py-2.5 rounded-xl text-sm">
+              Try again
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center px-4 py-16">
 
         {/* Header */}
@@ -171,6 +203,7 @@ export default function Subscribe() {
         </p>
 
       </div>
+      )}
     </>
   )
 }

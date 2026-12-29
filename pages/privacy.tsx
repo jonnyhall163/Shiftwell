@@ -99,7 +99,12 @@ export default function Privacy() {
         If you tap Accept on our cookie banner, the website uses Google Analytics to count visits and see which pages and buttons are used: pages viewed, the device and browser you use,
         roughly where you are (from your IP address) and events such as starting a trial or joining a launch list. See <A href="#cookies">Cookies</A>.
       </p>
-      <p><strong>The iPhone app has no analytics or tracking service at all.</strong> Nothing about how you use the app is sent to an analytics company.</p>
+
+      <H3>iPhone app counts</H3>
+      <p>
+        We count how the ShiftWell iPhone app is used, such as which screens are opened and whether set-up is finished, so we can improve it. These counts are not stored with your name,
+        email or account, and never include your notes, chat messages, sleep times or health readings. They are never sold or used for advertising. You can turn them off in Settings.
+      </p>
 
       <H3>Technical logs</H3>
       <p>Our hosting and database providers keep short-lived technical logs (such as IP address, time and the page or function requested) to keep the service running and secure. We don&apos;t use them to track you.</p>

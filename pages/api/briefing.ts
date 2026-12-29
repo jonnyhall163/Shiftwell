@@ -4,6 +4,8 @@ import { createClient } from '@supabase/supabase-js'
 import { getTodayShift, getUpcomingShifts } from '../../lib/shiftEngine'
 import type { PatternData } from '../../lib/shiftEngine'
 import { hasPaidAccess } from '../../lib/access'
+import { checkAppStorePlan } from '../../lib/appStoreAccess'
+import { TRY_AGAIN_MESSAGE } from '../../lib/billing'
 import { dietPrompt, readDiet } from '../../lib/diet'
 import { readBriefingCache, encodeBriefingCache } from '../../lib/briefingCache'
 import { readClientTime, formatClockTime, formatLongDate, weekdayName } from '../../lib/clientTime'
@@ -43,7 +45,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (error || !profile) return res.status(404).json({ error: 'Profile not found' })
 
   if (!hasPaidAccess(profile)) {
-    return res.status(403).json({ error: 'Subscription required' })
+    // Stripe says no: they may be paying through Apple.
+    const appStore = await checkAppStorePlan(user.id)
+    if (appStore === 'unknown') return res.status(503).json({ error: TRY_AGAIN_MESSAGE })
+    if (appStore !== 'live') return res.status(403).json({ error: 'Subscription required' })
   }
 
   // ── Time block cache key ─────────────────────────────

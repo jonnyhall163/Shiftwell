@@ -8,7 +8,9 @@ import { ROUTINES, CATEGORY_META, getRecommendedRoutine } from '../lib/routines'
 import { getFoodPlan, getNextMeal } from '../lib/foodEngine'
 import { trackTrialStarted, trackFirstBriefingSeen, trackFirstLog, trackCompanionMessageSent } from '../lib/analytics'
 import { clientTimePayload } from '../lib/clientTime'
-import { hasCompAccess, subscriptionLabel } from '../lib/access'
+import { subscriptionLabel } from '../lib/access'
+import { APPLE_BILLING_MESSAGE, TRY_AGAIN_MESSAGE, dashboardGate, hasStripeSubscription, webPaywall } from '../lib/billing'
+import { fetchAppStorePlan } from '../lib/fetchAppStorePlan'
 import { isWelcomePending, dismissWelcome } from '../lib/welcome'
 import { isIPhoneUserAgent } from '../lib/device'
 import AppStoreBadge from '../components/AppStoreBadge'
@@ -27,6 +29,9 @@ export default function Dashboard() {
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<any>(null)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
+  const [appStore, setAppStore] = useState<'live' | 'none' | 'unknown'>('unknown')
+  const [planCheckFailed, setPlanCheckFailed] = useState(false)
+  const [showAppleBilling, setShowAppleBilling] = useState(false)
   const router = useRouter()
 
   // Tabs stay mounted once visited (hidden via CSS, not unmounted) so
@@ -67,33 +72,25 @@ export default function Dashboard() {
       }
 
       // ── Paywall check ────────────────────────────────
-      // Comp accounts (ambassadors) skip it entirely, whatever Stripe says.
-      if (hasCompAccess(profile)) {
+      const checkPlan = async () => {
+        const { data: { session } } = await supabase.auth.getSession()
+        const plan = await fetchAppStorePlan(session?.access_token)
+        setAppStore(plan)
+        return plan
+      }
+
+      // Stripe or the trial is enough. Still look up an App Store plan, so the
+      // Subscription menu knows where their billing is.
+      if (!webPaywall(profile)) {
         setProfile(profile)
+        checkPlan()
         return
       }
 
-      const status = profile?.subscription_status
-      const trialEnd = profile?.trial_ends_at
-        ? new Date(profile.trial_ends_at)
-        : null
-
-      const trialExpired = trialEnd && trialEnd < new Date()
-      // Stripe statuses that mean "no access". null (webhook not arrived
-      // yet) is handled by the trial / no-customer checks below instead.
-      const isCanceled = ['canceled', 'past_due', 'unpaid', 'incomplete_expired', 'paused'].includes(status)
-
-      // Catch users who never completed Stripe checkout
-      const createdAt = profile?.created_at ? new Date(profile.created_at) : null
-      const accountAgeMinutes = createdAt
-        ? (Date.now() - createdAt.getTime()) / 60000
-        : 0
-      const noStripeCustomer = !profile?.stripe_customer_id && accountAgeMinutes > 60
-
-      if (isCanceled || (trialExpired && status !== 'active') || noStripeCustomer) {
-        router.push('/subscribe?expired=true')
-        return
-      }
+      // Only send them to checkout once we know they aren't paying Apple.
+      const gate = dashboardGate(profile, await checkPlan())
+      if (gate === 'subscribe') { router.push('/subscribe?expired=true'); return }
+      if (gate === 'retry') { setPlanCheckFailed(true); return }
 
       setProfile(profile)
     }
@@ -110,6 +107,17 @@ export default function Dashboard() {
   const handleSignOut = async () => {
     await supabase.auth.signOut()
     router.push('/login')
+  }
+
+  if (planCheckFailed) {
+    return (
+      <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-gray-400 text-sm">{TRY_AGAIN_MESSAGE}</p>
+        <button onClick={() => window.location.reload()} className="bg-teal-500 text-gray-950 font-semibold px-5 py-2.5 rounded-xl text-sm">
+          Try again
+        </button>
+      </div>
+    )
   }
 
   if (!user || !profile) {
@@ -158,9 +166,10 @@ export default function Dashboard() {
                 {
                   label: 'Subscription',
                   icon: '💳',
-                  sub: subscriptionLabel(profile),
+                  sub: appStore === 'live' ? 'Through Apple' : subscriptionLabel(profile),
                   onClick: async () => {
                     setShowProfileMenu(false)
+                    if (appStore === 'live') { setShowAppleBilling(true); return }
                     const { data: { session } } = await supabase.auth.getSession()
                     if (!session) {
                       router.push('/login')
@@ -177,6 +186,11 @@ export default function Dashboard() {
                       const data = await res.json()
                       if (data.url) {
                         window.location.href = data.url
+                      } else if (data.appStore === 'live') {
+                        setAppStore('live')
+                        setShowAppleBilling(true)
+                      } else if (data.appStore === 'unknown') {
+                        alert(TRY_AGAIN_MESSAGE)
                       } else {
                         alert('Something went wrong. Please try again.')
                       }
@@ -271,6 +285,35 @@ export default function Dashboard() {
           </div>
         )}
       </main>
+
+      {showAppleBilling && (
+        <div className="fixed inset-0 bg-black/70 z-30 flex items-center justify-center px-6">
+          <div role="dialog" aria-label="Subscription" className="bg-gray-900 border border-gray-800 rounded-2xl p-5 max-w-sm w-full space-y-4">
+            <p className="text-white font-semibold">Subscription</p>
+            <p className="text-gray-300 text-sm leading-relaxed">{APPLE_BILLING_MESSAGE}</p>
+            {hasStripeSubscription(profile) && (
+              <>
+                <p className="text-amber-300 text-sm leading-relaxed">You also have a web subscription, so you may be paying twice.</p>
+                <button
+                  onClick={async () => {
+                    const { data: { session } } = await supabase.auth.getSession()
+                    const res = await fetch('/api/stripe/portal', { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token}` } }).catch(() => null)
+                    const data = await res?.json().catch(() => null)
+                    if (data?.url) window.location.href = data.url
+                    else alert('Something went wrong. Please try again.')
+                  }}
+                  className="w-full bg-teal-500 text-gray-950 font-semibold py-2.5 rounded-xl text-sm"
+                >
+                  Manage web subscription
+                </button>
+              </>
+            )}
+            <button onClick={() => setShowAppleBilling(false)} className="w-full bg-gray-800 text-gray-200 font-semibold py-2.5 rounded-xl text-sm">
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Bottom nav */}
       <nav className="fixed bottom-0 left-0 right-0 bg-gray-900 border-t border-gray-800 flex z-10">
@@ -392,7 +435,8 @@ function TodayView({ user, profile, onNavigate }: { user: User, profile: any, on
           }),
         })
         const data = await res.json()
-        setBriefing(data.briefing || '')
+        // 503: the plan couldn't be checked, so say to try again.
+        setBriefing(data.briefing || (res.status === 503 ? data.error : ''))
         if (data.briefing) trackFirstBriefingSeen(user.id)
       } catch {
         setBriefing('Unable to load briefing right now. Check back shortly.')

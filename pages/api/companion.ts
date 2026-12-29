@@ -5,6 +5,8 @@ import { getTodayShift } from '../../lib/shiftEngine'
 import type { PatternData } from '../../lib/shiftEngine'
 import { readClientTime, formatClockTime } from '../../lib/clientTime'
 import { hasPaidAccess } from '../../lib/access'
+import { checkAppStorePlan } from '../../lib/appStoreAccess'
+import { TRY_AGAIN_MESSAGE } from '../../lib/billing'
 import { dietPrompt } from '../../lib/diet'
 import { MAX_MESSAGE_CHARS, isRateLimited, sanitizeHistory } from '../../lib/companionLimits'
 
@@ -57,7 +59,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     .single()
 
   if (!hasPaidAccess(profile)) {
-    return res.status(403).json({ error: 'Subscription required' })
+    // Stripe says no: they may be paying through Apple.
+    const appStore = await checkAppStorePlan(user.id)
+    if (appStore === 'unknown') return res.status(503).json({ error: TRY_AGAIN_MESSAGE })
+    if (appStore !== 'live') return res.status(403).json({ error: 'Subscription required' })
   }
 
   // Checked after auth + subscription so only real users count against it.
