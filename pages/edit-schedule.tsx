@@ -1,15 +1,12 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { useRouter } from 'next/router'
 import type { ShiftDefinition, FixedPatternData, NightsPatternData, VariablePatternData } from '../lib/shiftEngine'
-import { mergeWithStoredPatternData } from '../lib/patternData'
-
-const PRESET_SHIFTS: ShiftDefinition[] = [
-  { label: 'Early', startTime: '06:00', endTime: '14:00', isOff: false },
-  { label: 'Late',  startTime: '14:00', endTime: '22:00', isOff: false },
-  { label: 'Night', startTime: '22:00', endTime: '06:00', isOff: false },
-  { label: 'Off',   startTime: '',      endTime: '',      isOff: true  },
-]
+import { DIET_OPTIONS } from '../lib/diet'
+import {
+  formFromProfile, saveProfileForm, removeShiftType, generateDates, PRESET_SHIFTS,
+  type ProfileForm, type EditorShift, type VariableDay,
+} from '../lib/profileSave'
 
 const SHIFT_COLOURS = ['bg-teal-400','bg-amber-400','bg-indigo-400','bg-gray-400','bg-pink-400','bg-green-400']
 const SHIFT_BG_COLOURS = [
@@ -27,30 +24,6 @@ const VARIABLE_SHIFT_OPTIONS = [
   { label: 'Night',  startTime: '22:00', endTime: '06:00', isOff: false, color: 'text-indigo-400', bg: 'bg-indigo-900/40', border: 'border-indigo-700/40' },
   { label: 'Off',    startTime: '',      endTime: '',      isOff: true,  color: 'text-gray-400',   bg: 'bg-gray-800/40',   border: 'border-gray-700/40' },
 ]
-
-const DIETARY_OPTIONS = [
-  'Vegetarian', 'Vegan', 'Gluten-free', 'Dairy-free',
-  'Halal', 'Kosher', 'No pork', 'No shellfish', 'Low carb'
-]
-
-type VariableDay = {
-  date: string
-  label: string
-  startTime: string
-  endTime: string
-  isOff: boolean
-}
-
-function generateDates(startDate: string, weeks: number): string[] {
-  const dates: string[] = []
-  const start = new Date(startDate + 'T12:00:00')
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = new Date(start)
-    d.setDate(start.getDate() + i)
-    dates.push(d.toISOString().split('T')[0])
-  }
-  return dates
-}
 
 function formatDisplayDate(dateStr: string): string {
   const d = new Date(dateStr + 'T12:00:00')
@@ -72,7 +45,7 @@ export default function EditSchedule() {
   const [patternType, setPatternType] = useState<'fixed' | 'nights' | 'variable' | null>(null)
 
   // Fixed state
-  const [shifts, setShifts] = useState<ShiftDefinition[]>(PRESET_SHIFTS)
+  const [shifts, setShifts] = useState<EditorShift[]>(PRESET_SHIFTS)
   const [cycleLength, setCycleLength] = useState(28)
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0])
   const [rotation, setRotation] = useState<number[]>(Array(28).fill(0))
@@ -95,6 +68,9 @@ export default function EditSchedule() {
   const [wakeConstraint, setWakeConstraint] = useState('')
   const [lifeNotes, setLifeNotes] = useState('')
   const [dietaryRestrictions, setDietaryRestrictions] = useState<string[]>([])
+  // What was on screen when the page loaded, so a save only writes changes.
+  const loaded = useRef<ProfileForm | null>(null)
+  const [hasPhoneExtras, setHasPhoneExtras] = useState(false)
 
   useEffect(() => {
     const load = async () => {
@@ -109,56 +85,36 @@ export default function EditSchedule() {
 
       if (!profile) { router.push('/dashboard'); return }
 
-      setPatternType(profile.pattern_type)
-
-      // Life context
-      setHasKids(profile.has_kids || false)
-      setSchoolRunTime(profile.school_run_time || '08:00')
-      setWakeConstraint(profile.wake_constraint || '')
-      setLifeNotes(profile.life_notes || '')
-      setDietaryRestrictions(profile.dietary_restrictions || [])
-
-      if (profile.pattern_type === 'fixed') {
-        const data = profile.pattern_data as FixedPatternData
-        if (data) {
-          setShifts(data.shifts || PRESET_SHIFTS)
-          setCycleLength(data.cycleLength || 28)
-          setStartDate(data.startDate || new Date().toISOString().split('T')[0])
-          setRotation(data.rotation || Array(data.cycleLength || 28).fill(0))
-        }
-      } else if (profile.pattern_type === 'nights') {
-        const data = profile.pattern_data as NightsPatternData
-        if (data) {
-          setNightStart(data.startTime || '22:00')
-          setNightEnd(data.shift?.endTime || '06:00')
-        }
-      } else if (profile.pattern_type === 'variable') {
-        const data = profile.pattern_data as VariablePatternData
-        if (data?.schedule?.length) {
-          const firstDate = data.schedule[0].date
-          const dayCount = data.schedule.length
-          const weeks = Math.min(6, Math.max(2, Math.round(dayCount / 7)))
-          setVariableStartDate(firstDate)
-          setVariableWeeks(weeks)
-          const scheduleMap: Record<string, VariableDay> = {}
-          data.schedule.forEach(day => { if (!day.isOff) scheduleMap[day.date] = day })
-          setVariableSchedule(scheduleMap)
-        }
-      }
+      const form = formFromProfile(profile, new Date().toLocaleDateString('en-CA'))
+      loaded.current = form
+      setPatternType(form.patternType)
+      setShifts(form.shifts)
+      setCycleLength(form.cycleLength)
+      setStartDate(form.startDate)
+      setRotation(form.rotation)
+      setNightStart(form.nightStart)
+      setNightEnd(form.nightEnd)
+      setVariableStartDate(form.variableStartDate)
+      setVariableWeeks(form.variableWeeks)
+      setVariableSchedule(form.variableSchedule)
+      setHasKids(form.hasKids)
+      setSchoolRunTime(form.schoolRunTime)
+      setWakeConstraint(form.wakeConstraint)
+      setLifeNotes(form.lifeNotes)
+      setDietaryRestrictions(form.diet)
+      setHasPhoneExtras(!!(profile.pattern_data?.overrides || profile.pattern_data?.dinnerTime ||
+        profile.pattern_data?.shifts?.some((x: any) => x.family || x.short || x.breaks)))
 
       setLoading(false)
     }
     load()
   }, [])
 
-  useEffect(() => {
-    setRotation(r => {
-      if (r.length === cycleLength) return r
-      const updated = Array(cycleLength).fill(0)
-      r.forEach((v, i) => { if (i < cycleLength) updated[i] = v })
-      return updated
-    })
-  }, [cycleLength])
+  // Only when the user picks a new length: a stored rota is shown as it is.
+  const changeCycleLength = (len: number) => {
+    setCycleLength(len)
+    setRotation(r => Array.from({ length: len }, (_, i) => r[i] ?? 0))
+  }
 
   const updateShift = (index: number, field: keyof ShiftDefinition, value: string | boolean) => {
     const updated = [...shifts]
@@ -171,16 +127,15 @@ export default function EditSchedule() {
   }
 
   const removeShift = (index: number) => {
-    if (shifts.length <= 1) return
-    const updated = shifts.filter((_, i) => i !== index)
-    setShifts(updated)
-    setRotation(rotation.map(r => (r >= updated.length ? 0 : r)))
+    const next = removeShiftType(shifts, rotation, index)
+    setShifts(next.shifts)
+    setRotation(next.rotation)
   }
 
   const setVariableDay = (dateStr: string, option: typeof VARIABLE_SHIFT_OPTIONS[0]) => {
     setVariableSchedule(prev => ({
       ...prev,
-      [dateStr]: { date: dateStr, label: option.label, startTime: option.startTime, endTime: option.endTime, isOff: option.isOff }
+      [dateStr]: { ...prev[dateStr], date: dateStr, label: option.label, startTime: option.startTime, endTime: option.endTime, isOff: option.isOff }
     }))
     if (option.isOff) setEditingDate(null)
   }
@@ -207,47 +162,12 @@ export default function EditSchedule() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/login'); return }
 
-    let patternData: FixedPatternData | NightsPatternData | VariablePatternData
-
-    if (patternType === 'fixed') {
-      patternData = { type: 'fixed', cycleLength, shifts, rotation, startDate }
-    } else if (patternType === 'nights') {
-      patternData = {
-        type: 'nights',
-        shift: { label: 'Night', startTime: nightStart, endTime: nightEnd, isOff: false },
-        startTime: nightStart,
-      }
-    } else {
-      patternData = {
-        type: 'variable',
-        schedule: variableDates.map(d => variableSchedule[d] || {
-          date: d, label: 'Off', startTime: '', endTime: '', isOff: true
-        })
-      }
-    }
-
-    // Merge into what's stored now, so fields the iOS app keeps in
-    // pattern_data (overrides, labels, break times...) survive this save.
-    const merged = await mergeWithStoredPatternData(supabase, user.id, patternData)
-    if (merged.error !== null) {
-      alert('Something went wrong. Please try again.')
-      setSaving(false)
-      return
-    }
-
-    const { error } = await supabase
-      .from('shiftwell_profiles')
-      .update({
-        pattern_data: merged.data,
-        has_kids: hasKids,
-        school_run_time: hasKids ? schoolRunTime : null,
-        wake_constraint: wakeConstraint || null,
-        life_notes: lifeNotes || null,
-        dietary_restrictions: dietaryRestrictions,
-        briefing_cache: null,
-        briefing_date: null,
-      })
-      .eq('id', user.id)
+    const base = loaded.current!
+    const { error } = await saveProfileForm(supabase, user.id, base, {
+      patternType, shifts, cycleLength, rotation, startDate, nightStart, nightEnd,
+      variableStartDate, variableWeeks, variableSchedule,
+      hasKids, schoolRunTime, wakeConstraint, lifeNotes, diet: dietaryRestrictions,
+    })
 
     if (!error) {
       router.push('/dashboard')
@@ -373,8 +293,8 @@ export default function EditSchedule() {
                 <div className="bg-gray-900 rounded-2xl p-5 border border-gray-800">
                   <label className="block text-sm text-gray-400 mb-3">Cycle length (days)</label>
                   <div className="flex gap-2 flex-wrap">
-                    {[7, 14, 21, 28, 35, 42].map(len => (
-                      <button key={len} onClick={() => setCycleLength(len)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${cycleLength === len ? 'bg-teal-500 text-gray-950' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}>
+                    {Array.from(new Set([7, 14, 21, 28, 35, 42, cycleLength])).sort((a, b) => a - b).map(len => (
+                      <button key={len} onClick={() => changeCycleLength(len)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${cycleLength === len ? 'bg-teal-500 text-gray-950' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}>
                         {len}
                       </button>
                     ))}
@@ -431,13 +351,13 @@ export default function EditSchedule() {
             <div className="bg-gray-900 rounded-2xl p-4 border border-gray-800">
               <label className="block text-sm text-gray-400 mb-1">Schedule starts</label>
               <p className="text-xs text-gray-600 mb-3">Pick the first day of your published rota</p>
-              <input type="date" value={variableStartDate} onChange={e => { setVariableStartDate(e.target.value); setVariableSchedule({}) }} className="bg-gray-800 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500" />
+              <input type="date" value={variableStartDate} onChange={e => e.target.value && setVariableStartDate(e.target.value)} className="bg-gray-800 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500" />
             </div>
             <div className="bg-gray-900 rounded-2xl p-4 border border-gray-800">
               <label className="block text-sm text-gray-400 mb-3">How many weeks?</label>
               <div className="flex gap-2">
                 {[2, 3, 4, 6].map(w => (
-                  <button key={w} onClick={() => { setVariableWeeks(w); setVariableSchedule({}) }} className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-colors ${variableWeeks === w ? 'bg-teal-500 text-gray-950' : 'bg-gray-800 text-gray-400'}`}>
+                  <button key={w} onClick={() => { setVariableWeeks(w); setActiveWeek(0) }} className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-colors ${variableWeeks === w ? 'bg-teal-500 text-gray-950' : 'bg-gray-800 text-gray-400'}`}>
                     {w}w
                   </button>
                 ))}
@@ -517,6 +437,12 @@ export default function EditSchedule() {
           </div>
         )}
 
+        {hasPhoneExtras && (
+          <p className="text-gray-500 text-xs">
+            Time off, dinner time, breaks and short labels are set in the iPhone app. Saving here keeps them.
+          </p>
+        )}
+
         {/* ── SECTION LABEL ── */}
         <p className="text-xs uppercase tracking-widest text-gray-600 font-medium pt-4">Life context</p>
         <p className="text-gray-500 text-xs -mt-3">Used by ShiftWell AI to give advice that fits your real life.</p>
@@ -578,7 +504,7 @@ export default function EditSchedule() {
           <label className="block text-sm text-gray-400 mb-1">Dietary requirements</label>
           <p className="text-gray-600 text-xs mb-3">Select all that apply. This affects food suggestions and your AI briefing</p>
           <div className="flex flex-wrap gap-2">
-            {DIETARY_OPTIONS.map(diet => (
+            {DIET_OPTIONS.map(diet => (
               <button
                 key={diet}
                 onClick={() => toggleDiet(diet)}

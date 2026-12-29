@@ -1,12 +1,16 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { useRouter } from 'next/router'
-import type { ShiftDefinition, FixedPatternData, NightsPatternData, VariablePatternData } from '../lib/shiftEngine'
+import type { ShiftDefinition } from '../lib/shiftEngine'
 import { getTodayShift, toLocalDateStr } from '../lib/shiftEngine'
 import { trackOnboardingStepCompleted, trackOnboardingCompleted, trackRotaPresetChosen } from '../lib/analytics'
 import { ROTA_PRESETS, rotationBlocks, startDateForToday, type RotaPresetId } from '../lib/rotaPresets'
 import { markWelcomePending } from '../lib/welcome'
-import { mergeWithStoredPatternData } from '../lib/patternData'
+import { DIET_OPTIONS } from '../lib/diet'
+import {
+  formFromProfile, saveProfileForm, removeShiftType, generateDates, PRESET_SHIFTS,
+  type ProfileForm, type EditorShift, type VariableDay,
+} from '../lib/profileSave'
 
 // preset -> position -> review -> life is the quick path. "Mine's
 // different" leads to 'type' and the original hand-built editors.
@@ -17,13 +21,6 @@ const PRESET_CARDS: { id: RotaPresetId | 'four_on_four_off'; icon: string; title
   { id: 'four_on_four_off', icon: '4️⃣', title: '4 on, 4 off', desc: '12-hour shifts, days or nights' },
   { id: 'nights_only', icon: '🌙', title: 'Nights only', desc: 'Permanent nights, 22:00–06:00' },
   { id: 'days_only', icon: '☀️', title: 'Days only', desc: '5 days 08:00–16:00, then 2 off' },
-]
-
-const PRESET_SHIFTS: ShiftDefinition[] = [
-  { label: 'Early', startTime: '06:00', endTime: '14:00', isOff: false },
-  { label: 'Late',  startTime: '14:00', endTime: '22:00', isOff: false },
-  { label: 'Night', startTime: '22:00', endTime: '06:00', isOff: false },
-  { label: 'Off',   startTime: '',      endTime: '',      isOff: true  },
 ]
 
 const SHIFT_COLOURS = ['bg-teal-400','bg-amber-400','bg-indigo-400','bg-gray-400','bg-pink-400','bg-green-400']
@@ -42,25 +39,6 @@ const VARIABLE_SHIFT_OPTIONS = [
   { label: 'Night',  startTime: '22:00', endTime: '06:00', isOff: false, color: 'text-indigo-400', bg: 'bg-indigo-900/40', border: 'border-indigo-700/40' },
   { label: 'Off',    startTime: '',      endTime: '',      isOff: true,  color: 'text-gray-400',   bg: 'bg-gray-800/40',   border: 'border-gray-700/40' },
 ]
-
-type VariableDay = {
-  date: string
-  label: string
-  startTime: string
-  endTime: string
-  isOff: boolean
-}
-
-function generateDates(startDate: string, weeks: number): string[] {
-  const dates: string[] = []
-  const start = new Date(startDate + 'T12:00:00')
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = new Date(start)
-    d.setDate(start.getDate() + i)
-    dates.push(d.toISOString().split('T')[0])
-  }
-  return dates
-}
 
 function formatDisplayDate(dateStr: string): string {
   const d = new Date(dateStr + 'T12:00:00')
@@ -82,7 +60,7 @@ export default function Onboarding() {
   const [saving, setSaving] = useState(false)
 
   // Fixed pattern state
-  const [shifts, setShifts] = useState<ShiftDefinition[]>(PRESET_SHIFTS)
+  const [shifts, setShifts] = useState<EditorShift[]>(PRESET_SHIFTS)
   const [cycleLength, setCycleLength] = useState(28)
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0])
   const [rotation, setRotation] = useState<number[]>(Array(28).fill(0))
@@ -112,6 +90,64 @@ export default function Onboarding() {
   const [lifeNotes, setLifeNotes] = useState('')
   const [dietaryRestrictions, setDietaryRestrictions] = useState<string[]>([])
 
+  // Someone who has been here before (on the web or the iPhone app) starts
+  // with everything they already have, and only what they change is saved.
+  const loaded = useRef<ProfileForm | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [returning, setReturning] = useState(false)
+  const [hasRota, setHasRota] = useState(false)
+
+  const applyRota = (form: ProfileForm) => {
+    setPatternType(form.patternType)
+    setShifts(form.shifts)
+    setCycleLength(form.cycleLength)
+    setStartDate(form.startDate)
+    setRotation(form.rotation)
+    setNightStart(form.nightStart)
+    setNightEnd(form.nightEnd)
+    setVariableStartDate(form.variableStartDate)
+    setVariableWeeks(form.variableWeeks)
+    setVariableSchedule(form.variableSchedule)
+    setActiveWeek(0)
+  }
+
+  useEffect(() => {
+    const load = async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) { router.push('/login'); return }
+
+      const { data: profile, error } = await supabase
+        .from('shiftwell_profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single()
+
+      if (error || !profile) { setLoadFailed(true); setLoading(false); return }
+
+      const form = formFromProfile(profile, new Date().toLocaleDateString('en-CA'))
+      loaded.current = form
+      applyRota(form)
+      setHasKids(form.hasKids)
+      setSchoolRunTime(form.schoolRunTime)
+      setWakeConstraint(form.wakeConstraint)
+      setLifeNotes(form.lifeNotes)
+      setDietaryRestrictions(form.diet)
+      setReturning(!!profile.onboarding_complete)
+      setHasRota(!!profile.pattern_data && !!form.patternType)
+      setLoading(false)
+    }
+    load()
+  }, [])
+
+  const keepRota = () => {
+    const form = loaded.current!
+    applyRota(form)
+    setPreset(null)
+    setShowShiftEditor(false)
+    advanceTo(form.patternType === 'fixed' ? 'review' : form.patternType === 'nights' ? 'configure' : 'variable')
+  }
+
   const updateShift = (index: number, field: keyof ShiftDefinition, value: string | boolean) => {
     const updated = [...shifts]
     updated[index] = { ...updated[index], [field]: value }
@@ -123,16 +159,16 @@ export default function Onboarding() {
   }
 
   const removeShift = (index: number) => {
-    if (shifts.length <= 1) return
-    const updated = shifts.filter((_, i) => i !== index)
-    setShifts(updated)
-    setRotation(rotation.map(r => (r >= updated.length ? 0 : r)))
+    const next = removeShiftType(shifts, rotation, index)
+    setShifts(next.shifts)
+    setRotation(next.rotation)
   }
 
   const setVariableDay = (dateStr: string, option: typeof VARIABLE_SHIFT_OPTIONS[0]) => {
     setVariableSchedule(prev => ({
       ...prev,
       [dateStr]: {
+        ...prev[dateStr],
         date: dateStr,
         label: option.label,
         startTime: option.startTime,
@@ -217,65 +253,32 @@ export default function Onboarding() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/login'); return }
 
-    let patternData: FixedPatternData | NightsPatternData | VariablePatternData
+    const base = loaded.current!
+    const { error } = await saveProfileForm(supabase, user.id, base, {
+      patternType, shifts, cycleLength, rotation, startDate, nightStart, nightEnd,
+      variableStartDate, variableWeeks, variableSchedule,
+      hasKids, schoolRunTime, wakeConstraint, lifeNotes, diet: dietaryRestrictions,
+    }, { onboarding_complete: true })
 
-    if (patternType === 'fixed') {
-      patternData = { type: 'fixed', cycleLength, shifts, rotation, startDate }
-    } else if (patternType === 'nights') {
-      patternData = {
-        type: 'nights',
-        shift: { label: 'Night', startTime: nightStart, endTime: nightEnd, isOff: false },
-        startTime: nightStart,
-      }
-    } else {
-      patternData = {
-        type: 'variable',
-        schedule: variableDates.map(d => variableSchedule[d] || {
-          date: d, label: 'Off', startTime: '', endTime: '', isOff: true
-        })
-      }
-    }
-
-    // Merge into what's stored now, so an account that already has one (set up
-    // in the iOS app) keeps its extra fields. A brand-new account has nothing
-    // stored, so this is simply the fresh pattern.
-    const merged = await mergeWithStoredPatternData(supabase, user.id, patternData)
-    if (merged.error !== null) {
+    if (error) {
       alert('Something went wrong. Please try again.')
       setSaving(false)
       return
     }
 
-    const { error } = await supabase
-      .from('shiftwell_profiles')
-      .update({
-        pattern_type: patternType,
-        pattern_data: merged.data,
-        onboarding_complete: true,
-        has_kids: hasKids,
-        school_run_time: hasKids ? schoolRunTime : null,
-        wake_constraint: wakeConstraint || null,
-        life_notes: lifeNotes || null,
-        dietary_restrictions: dietaryRestrictions,
-        briefing_cache: null,
-        briefing_date: null,
-      })
-      .eq('id', user.id)
+    // Returning users are never sent to checkout from here: the dashboard
+    // does its own access check.
+    if (returning) { router.push('/dashboard'); return }
 
-    if (!error) {
-      trackOnboardingStepCompleted('life')
-      trackOnboardingCompleted(patternType)
-      markWelcomePending(user.id)
-      const { data: updatedProfile } = await supabase
-        .from('shiftwell_profiles')
-        .select('stripe_customer_id')
-        .eq('id', user.id)
-        .single()
-      router.push(updatedProfile?.stripe_customer_id ? '/dashboard' : '/subscribe')
-    } else {
-      alert('Something went wrong. Please try again.')
-      setSaving(false)
-    }
+    trackOnboardingStepCompleted('life')
+    trackOnboardingCompleted(patternType)
+    markWelcomePending(user.id)
+    const { data: updatedProfile } = await supabase
+      .from('shiftwell_profiles')
+      .select('stripe_customer_id, comp_access')
+      .eq('id', user.id)
+      .single()
+    router.push(updatedProfile?.stripe_customer_id || updatedProfile?.comp_access ? '/dashboard' : '/subscribe')
   }
 
   // Shared by the hand-built editor and the preset review screen.
@@ -385,6 +388,22 @@ export default function Onboarding() {
   const progressSteps = [0, 1, 2, 3]
   const currentStepIndex = PROGRESS_INDEX[step]
 
+  // Nothing can be saved until we know what's already stored.
+  if (loading || loadFailed) {
+    return (
+      <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <p className="text-gray-400 text-sm">
+          {loading ? 'Loading...' : "We couldn't load your profile. Nothing has been changed."}
+        </p>
+        {loadFailed && (
+          <button onClick={() => window.location.reload()} className="bg-teal-500 text-gray-950 font-semibold px-5 py-2.5 rounded-xl text-sm">
+            Try again
+          </button>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-gray-950 px-4 py-10">
       <div className="max-w-lg mx-auto">
@@ -395,8 +414,8 @@ export default function Onboarding() {
             <div className="w-2 h-2 rounded-full bg-teal-400" style={{ boxShadow: '0 0 6px #2dd4bf' }} />
             <span className="text-white font-bold text-lg">ShiftWell</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">Let's set you up</h1>
-          <p className="text-gray-400 text-sm mt-1">Takes about 2 minutes</p>
+          <h1 className="text-2xl font-bold text-white">{returning ? 'Your setup' : "Let's set you up"}</h1>
+          <p className="text-gray-400 text-sm mt-1">{returning ? 'Only what you change is saved' : 'Takes about 2 minutes'}</p>
         </div>
 
         {/* Progress */}
@@ -417,6 +436,18 @@ export default function Onboarding() {
           <div className="space-y-3">
             <h2 className="text-white font-semibold text-lg mb-1">What's your rota?</h2>
             <p className="text-gray-400 text-sm mb-5">Pick the closest one. You can change any day on the next screens.</p>
+            {hasRota && (
+              <>
+                <button
+                  onClick={keepRota}
+                  className="w-full bg-teal-950/60 border border-teal-500 rounded-2xl p-4 text-left"
+                >
+                  <p className="text-white font-semibold">Keep my current rota</p>
+                  <p className="text-gray-400 text-sm mt-0.5">See it, change anything, or leave it as it is</p>
+                </button>
+                <p className="text-gray-500 text-xs pt-2">Or pick a new one to replace it:</p>
+              </>
+            )}
             {PRESET_CARDS.map(card => {
               const isFourOn = card.id === 'four_on_four_off'
               return (
@@ -632,7 +663,7 @@ export default function Onboarding() {
               <input
                 type="date"
                 value={variableStartDate}
-                onChange={e => { setVariableStartDate(e.target.value); setVariableSchedule({}) }}
+                onChange={e => e.target.value && setVariableStartDate(e.target.value)}
                 className="bg-gray-800 text-white rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500"
               />
             </div>
@@ -644,7 +675,7 @@ export default function Onboarding() {
                 {[2, 3, 4, 6].map(w => (
                   <button
                     key={w}
-                    onClick={() => { setVariableWeeks(w); setVariableSchedule({}) }}
+                    onClick={() => { setVariableWeeks(w); setActiveWeek(0) }}
                     className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-colors ${
                       variableWeeks === w ? 'bg-teal-500 text-gray-950' : 'bg-gray-800 text-gray-400'
                     }`}
@@ -802,10 +833,10 @@ export default function Onboarding() {
             <div className="bg-gray-900 rounded-2xl p-5 border border-gray-800">
               <label className="block text-sm text-gray-400 mb-3">How long is your cycle? (days)</label>
               <div className="flex gap-2 flex-wrap">
-                {[7, 14, 21, 28, 35, 42].map(len => (
+                {Array.from(new Set([7, 14, 21, 28, 35, 42, cycleLength])).sort((a, b) => a - b).map(len => (
                   <button
                     key={len}
-                    onClick={() => { setCycleLength(len); setRotation(Array(len).fill(0)) }}
+                    onClick={() => { if (len === cycleLength) return; setCycleLength(len); setRotation(r => Array.from({ length: len }, (_, i) => r[i] ?? 0)) }}
                     className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                       cycleLength === len ? 'bg-teal-500 text-gray-950' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
                     }`}
@@ -948,10 +979,7 @@ export default function Onboarding() {
               <label className="block text-sm text-gray-400 mb-1">Dietary requirements</label>
               <p className="text-gray-600 text-xs mb-3">Select all that apply. This affects food suggestions</p>
               <div className="flex flex-wrap gap-2">
-                {[
-                  'Vegetarian', 'Vegan', 'Gluten-free', 'Dairy-free',
-                  'Halal', 'Kosher', 'No pork', 'No shellfish', 'Low carb'
-                ].map(diet => (
+                {DIET_OPTIONS.map(diet => (
                   <button
                     key={diet}
                     onClick={() => {
@@ -986,13 +1014,13 @@ export default function Onboarding() {
             onClick={() => {
               const viaPreset = !!preset && preset !== 'custom'
               if (step === 'position' || step === 'type') setStep('preset')
-              else if (step === 'review') setStep('position')
-              else if (step === 'configure') setStep(viaPreset ? 'preset' : 'type')
-              else if (step === 'variable') setStep('type')
+              else if (step === 'review') setStep(viaPreset ? 'position' : 'preset')
+              else if (step === 'configure') setStep(viaPreset || preset === null ? 'preset' : 'type')
+              else if (step === 'variable') setStep(preset === null ? 'preset' : 'type')
               else if (step === 'rotation') setStep('configure')
               else if (step === 'life') {
                 if (patternType === 'variable') setStep('variable')
-                else if (patternType === 'fixed') setStep(viaPreset ? 'review' : 'rotation')
+                else if (patternType === 'fixed') setStep(viaPreset || preset === null ? 'review' : 'rotation')
                 else setStep('configure')
               }
             }}

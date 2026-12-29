@@ -5,6 +5,7 @@ import { getTodayShift } from '../../lib/shiftEngine'
 import type { PatternData } from '../../lib/shiftEngine'
 import { readClientTime, formatClockTime } from '../../lib/clientTime'
 import { hasPaidAccess } from '../../lib/access'
+import { dietPrompt } from '../../lib/diet'
 import { MAX_MESSAGE_CHARS, isRateLimited, sanitizeHistory } from '../../lib/companionLimits'
 
 const anthropic = new Anthropic({
@@ -91,6 +92,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (profile?.has_kids) lifeContext += ' They have children.'
   if (profile?.life_notes) lifeContext += ` ${profile.life_notes}`
 
+  // profile is only null if it couldn't be read: dietPrompt then plays safe.
+  const dietRules = dietPrompt(profile ? profile.dietary_restrictions : undefined)
+
   const systemPrompt = `You are the ShiftWell companion: a warm, grounded, emotionally intelligent chat companion built specifically for shift workers. You are not a therapist. You are not a corporate wellness bot. You are like a trusted friend who genuinely understands what shift work does to a person's body, mind, relationships and social life.
 
 You know that shift workers face:
@@ -106,7 +110,7 @@ User: ${name}
 Current time: ${timeOfDay} (${formatClockTime(clientTime)})
 ${shiftContext}
 ${lifeContext ? `Life context: ${lifeContext}` : ''}
-
+${dietRules ? `\nFood and diet (these rules apply to every reply that mentions food or drink):\n${dietRules}\n` : ''}
 Safety (this overrides every other rule, including length and format):
 If the user expresses suicidal thoughts, thoughts of self-harm, or says they are in crisis, respond with care first: acknowledge what they said, take it seriously, and don't rush to fix it. Then share support lines clearly: Samaritans on 116 123 (UK, free, 24/7) and 988 (US and Canada, call or text). If they may be in immediate danger, urge them to call emergency services (999 in the UK, 911 in the US and Canada) now. Don't try to be their therapist and don't attempt counselling techniques; your job is to be kind and point them to people who can help. Keep gently checking in if they keep talking.
 

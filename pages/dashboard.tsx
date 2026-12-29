@@ -367,7 +367,7 @@ function TodayView({ user, profile, onNavigate }: { user: User, profile: any, on
         const shift = getTodayShift(profile.pattern_data as PatternData)
         setTodayShift(shift)
         if (shift && !shift.isOff) {
-          setNextMeal(getNextMeal(shift, profile?.dietary_restrictions || []))
+          setNextMeal(getNextMeal(shift, profile?.dietary_restrictions))
         } else if (shift?.isOff) {
           setNextMeal('Rest day')
         }
@@ -1138,7 +1138,7 @@ function FoodView({ profile }: { profile: any }) {
     )
   }
 
-  const plan = getFoodPlan(todayShift, profile?.dietary_restrictions || [])
+  const plan = getFoodPlan(todayShift, profile?.dietary_restrictions)
 
   return (
     <div className="space-y-5 max-w-lg mx-auto">
@@ -1157,6 +1157,12 @@ function FoodView({ profile }: { profile: any }) {
         </div>
         <p className="text-gray-300 text-sm leading-relaxed">{plan.prepTip}</p>
       </div>
+
+      {plan.warning && (
+        <div role="note" className="bg-amber-900/40 border border-amber-700/30 rounded-2xl px-5 py-3 text-amber-300 text-sm font-semibold">
+          ⚠️ {plan.warning}
+        </div>
+      )}
 
       {/* Meal windows */}
       <div className="space-y-3">

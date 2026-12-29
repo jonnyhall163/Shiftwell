@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { getTodayShift, getUpcomingShifts } from '../../lib/shiftEngine'
 import type { PatternData } from '../../lib/shiftEngine'
 import { hasPaidAccess } from '../../lib/access'
+import { dietPrompt, readDiet } from '../../lib/diet'
 import { readBriefingCache, encodeBriefingCache } from '../../lib/briefingCache'
 import { readClientTime, formatClockTime, formatLongDate, weekdayName } from '../../lib/clientTime'
 
@@ -51,8 +52,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const hour = clientTime.localHour
   const todayDate = clientTime.localDate
   const timeBlock = getTimeBlock(hour)
+  // A diet changed on the phone must not be answered with a briefing written
+  // for the old one, so the safety diets are part of the cache key.
+  const diet = readDiet(profile.dietary_restrictions)
+  const safety = (['nut', 'gluten', 'dairy', 'shellfish'] as const).filter(k => diet[k])
+  const cacheBlock = safety.length ? `${timeBlock}|${safety.join(',')}` : timeBlock
 
-  const cached = readBriefingCache(profile.briefing_cache, profile.briefing_date, todayDate, timeBlock)
+  const cached = readBriefingCache(profile.briefing_cache, profile.briefing_date, todayDate, cacheBlock)
   if (cached) {
     return res.status(200).json({ briefing: cached, cached: true })
   }
@@ -121,7 +127,7 @@ Rules:
       const { error: cacheError } = await supabase
         .from('shiftwell_profiles')
         .update({
-          briefing_cache: encodeBriefingCache(timeBlock, briefing),
+          briefing_cache: encodeBriefingCache(cacheBlock, briefing),
           briefing_date: todayDate,
         })
         .eq('id', user.id)
@@ -152,9 +158,8 @@ function buildLifeContext(profile: any): string {
     lines.push(`Additional context: ${profile.life_notes}`)
   }
 
-  if (profile.dietary_restrictions?.length > 0) {
-    lines.push(`Dietary requirements: ${profile.dietary_restrictions.join(', ')}. Never suggest foods that conflict with these requirements.`)
-  }
+  const diet = dietPrompt(profile.dietary_restrictions)
+  if (diet) lines.push(diet)
 
   return lines.join('\n')
 }
